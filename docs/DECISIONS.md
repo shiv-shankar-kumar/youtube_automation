@@ -10,3 +10,6 @@
 | 2026-12-06 | `dim_video` keeps all videos the uploads playlist returns, including private and unlisted (`privacy_status` records which) | Never drop data; consumers can filter. Channel has 94 public + 5 unlisted + 3 private = 102 |
 | 2026-12-06 | M3 token stored in local git-ignored `secrets/token.json` only; no Secret Manager yet | Not approved/needed until the Cloud Run job (M6) |
 | 2026-12-06 | `fact_snapshot` key is (video_id, captured_at, offset_label); captured_at is fixed per run | Re-merging the same run cannot duplicate; a new run is a legitimately new snapshot |
+| 2026-12-06 | Thumbnails are downloaded from the URL stored in `dim_video.current_thumbnail_url` (API-returned, maxres first) with plain HTTPS GET, no API quota | CLAUDE.md section 8: URL comes from the official API; image host is not quota-metered |
+| 2026-12-06 | A failed thumbnail download writes no `dim_thumbnail` row and fails the run; the DQ check lists the video | Never invent data; no status column exists on this table |
+| 2026-12-06 | `dim_thumbnail` MERGE key is (video_id, sha256); version = max version for the video + 1 | Re-runs are no-ops; a changed image becomes the next version |

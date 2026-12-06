@@ -50,3 +50,39 @@ def test_fetch_videos_batches_of_50():
 
     fetch_videos(YT(), ApiCounter(10), [f"v{i}" for i in range(94)])
     assert seen == [50, 44]
+
+
+def test_describe_image_hashes_and_size():
+    import io
+
+    from PIL import Image
+
+    from yt.ingest.thumbnails import describe_image
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 36), "red").save(buf, "JPEG")
+    info = describe_image(buf.getvalue())
+    assert (info["width"], info["height"], info["ext"]) == (64, 36, "jpg")
+    assert len(info["sha256"]) == 64 and info["phash"]
+
+
+def test_download_retries_5xx_but_not_404(monkeypatch):
+    import urllib.error
+
+    from yt.ingest import thumbnails
+    codes = [503, 429]
+
+    class Ok:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b"img"
+
+    def fake_open(url, timeout):
+        if codes:
+            raise urllib.error.HTTPError(url, codes.pop(0), "x", {}, None)
+        return Ok()
+
+    monkeypatch.setattr(thumbnails.urllib.request, "urlopen", fake_open)
+    assert thumbnails.download("http://x", sleep=lambda s: None) == b"img"
+    codes[:] = [404]
+    with pytest.raises(urllib.error.HTTPError):
+        thumbnails.download("http://x", sleep=lambda s: None)

@@ -9,3 +9,8 @@
 ## Tables
 DDL in `sql/ddl/` is the source of truth; refined loads are MERGEs in `sql/merges/`.
 `stg_youtube_videos` holds each raw API item as JSON text per run; `dim_video` and `fact_snapshot` are built from it.
+
+## Thumbnails (M4 step A, run 3e837575d734)
+- All 102 videos (94 public, 5 unlisted, 3 private) returned a downloadable thumbnail; all are 1280x720 (maxres). `privacy_status` lives in `dim_video`; join on `video_id`.
+- Files: `gs://<bucket>/raw/youtube_data/thumbnails/<video_id>/<sha256>.jpg`. Same bytes = same name, so re-runs never duplicate.
+- Version 1 is "what YouTube serves on the capture date", not necessarily the original upload thumbnail.

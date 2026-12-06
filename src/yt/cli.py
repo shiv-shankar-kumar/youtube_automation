@@ -5,6 +5,7 @@ from yt.config import get_settings
 from yt.doctor import run_checks
 from yt.gcp import bigquery as bq
 from yt.gcp.cli import gcp_app
+from yt.ingest.thumbnails import run_ingest_thumbnails
 from yt.ingest.videos import run_ingest_videos
 from yt.logging_setup import setup_logging
 from yt.quality import checks
@@ -61,6 +62,12 @@ def ingest_videos() -> None:
     raise typer.Exit(code=run_ingest_videos(get_settings()))
 
 
+@ingest_app.command("thumbnails")
+def ingest_thumbnails() -> None:
+    """Current thumbnails -> GCS + dim_thumbnail (all videos, any privacy status)."""
+    raise typer.Exit(code=run_ingest_thumbnails(get_settings()))
+
+
 dq_app = typer.Typer(help="Data quality.", no_args_is_help=True)
 app.add_typer(dq_app, name="dq")
 
@@ -70,7 +77,7 @@ def dq_run() -> None:
     """Run quality checks, save to dq_results, exit non-zero on any failure."""
     s = get_settings()
     client = bq.get_client(s)
-    results = checks.run_checks(client, s)
+    results = checks.run_checks(client, s) + checks.thumbnail_checks(client, s)
     run_id = checks.new_run_id()
     checks.save_results(client, s, run_id, results)
     for name, table, passed, details in results:

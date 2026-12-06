@@ -2,7 +2,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from google.cloud import bigquery
+from google.cloud import bigquery, storage
 
 from yt.config import Settings
 
@@ -36,6 +36,28 @@ def run_checks(client: bigquery.Client, s: Settings, expected_videos: int | None
     dup_s = _scalar(client, f"SELECT COUNT(*) FROM (SELECT 1 FROM {d}.fact_snapshot "
                             "GROUP BY video_id, captured_at, offset_label HAVING COUNT(*) > 1)")
     out.append(("no_duplicate_keys", "fact_snapshot", dup_s == 0, f"{dup_s} duplicated snapshot keys"))
+    return out
+
+
+def thumbnail_checks(client: bigquery.Client, s: Settings) -> list[Result]:
+    """Every video has a thumbnail row, keys are unique, and every gcs_uri exists in GCS."""
+    d = f"`{s.gcp_project_id}.{s.bq_dataset}`"
+    out: list[Result] = []
+    missing = [r[0] for r in client.query(
+        f"SELECT v.video_id FROM {d}.dim_video v LEFT JOIN {d}.dim_thumbnail t "
+        "USING (video_id) WHERE t.video_id IS NULL").result()]
+    out.append(("every_video_has_thumbnail", "dim_thumbnail", not missing,
+                f"{len(missing)} video(s) without a row" + (f": {missing[:5]}" if missing else "")))
+    dup = _scalar(client, f"SELECT COUNT(*) FROM (SELECT 1 FROM {d}.dim_thumbnail "
+                          "GROUP BY video_id, version HAVING COUNT(*) > 1)")
+    out.append(("no_duplicate_keys", "dim_thumbnail", dup == 0, f"{dup} duplicated (video_id, version)"))
+    uris = [r[0] for r in client.query(f"SELECT gcs_uri FROM {d}.dim_thumbnail").result()]
+    prefix = f"gs://{s.gcs_bucket}/"
+    existing = {f"{prefix}{b.name}" for b in storage.Client(project=s.gcp_project_id)
+                .list_blobs(s.gcs_bucket, prefix="raw/youtube_data/thumbnails/")}
+    gone = [u for u in uris if u not in existing]
+    out.append(("gcs_uri_exists", "dim_thumbnail", not gone,
+                f"{len(gone)} of {len(uris)} gcs_uri missing in GCS"))
     return out
 
 
