@@ -24,7 +24,7 @@ def check_settings(s: Settings) -> list[Check]:
         filled = bool(getattr(s, field))
         checks.append(Check(f"setting {field.upper()}", filled, "set" if filled else "missing"))
     # Guard against dev/prod mix-ups: the dataset name should match ENV.
-    expected = f"yt_{s.env}"
+    expected = f"yt_{s.env}_ingestion"
     checks.append(Check("dataset matches ENV", s.bq_dataset == expected,
                         f"ENV={s.env}, BQ_DATASET={s.bq_dataset} (expected {expected})"))
     return checks

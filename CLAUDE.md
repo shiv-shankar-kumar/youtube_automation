@@ -75,7 +75,7 @@ youtube_automation/
 
 ## 5. Environments and configuration
 
-- Two environments: `dev` and `prod`, with separate BigQuery datasets (`yt_dev`, `yt_prod`) and separate GCS buckets or prefixes. The `ENV` variable selects them; default `dev`. Bucket and dataset share one location.
+- Two environments: `dev` and `prod`, with separate BigQuery datasets (`yt_dev_ingestion`, `yt_prod_ingestion`) and separate GCS buckets or prefixes. The `ENV` variable selects them; default `dev`. Bucket and dataset share one location.
 - Variables (all listed in `.env.example`): `ENV`, `GCP_PROJECT_ID`, `GCP_REGION`, `GCS_BUCKET`, `BQ_DATASET`, `YOUTUBE_CHANNEL_ID`, `GOOGLE_OAUTH_CLIENT_FILE`, `OAUTH_TOKEN_SECRET_NAME`, `MAX_API_CALLS_PER_RUN`, `LOG_LEVEL`.
 - The owner supplies project ID, region and channel ID in `.env`. Never hard-code them.
 - Code must run unchanged later as a Cloud Run job: configuration only through environment variables, no hard-coded paths.
@@ -151,7 +151,7 @@ yt export parquet               # export refined tables to GCS as Parquet (backu
 
 **M1. Foundation.** Repo, `pyproject.toml`, virtual environment, config, logging, `yt doctor`, `.env.example`, `.gitignore`, README with WSL setup steps, first commit. *Done when:* `yt doctor` runs and `pytest` passes.
 
-**M2. GCP init (dev).** DDL files for all tables, `yt gcp init --env dev` (plan first, apply after approval), `ingestion_runs` and `dq_results` working. *Done when:* tables exist in `yt_dev` and a dummy run is logged.
+**M2. GCP init (dev).** DDL files for all tables, `yt gcp init --env dev` (plan first, apply after approval), `ingestion_runs` and `dq_results` working. *Done when:* tables exist in `yt_dev_ingestion` and a dummy run is logged.
 
 **M3. YouTube auth and video ingest.** OAuth, uploads playlist, `videos.list`, raw JSON to GCS, staging, MERGE into `dim_video` and `fact_snapshot` (`adhoc`). *Done when:* all 94 videos are in `dim_video` and quality checks pass.
 

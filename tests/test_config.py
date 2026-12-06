@@ -5,7 +5,7 @@ def test_defaults_to_dev(monkeypatch):
     monkeypatch.delenv("ENV", raising=False)
     s = Settings(_env_file=None)
     assert s.env == "dev"
-    assert s.bq_dataset == "yt_dev"
+    assert s.bq_dataset == "yt_dev_ingestion"
 
 
 def test_reads_environment(monkeypatch):

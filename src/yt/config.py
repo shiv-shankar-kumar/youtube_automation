@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     gcp_project_id: str = ""
     gcp_region: str = ""
     gcs_bucket: str = ""
-    bq_dataset: str = "yt_dev"
+    bq_dataset: str = "yt_dev_ingestion"
     youtube_channel_id: str = ""
     google_oauth_client_file: str = "secrets/client_secret.json"
     oauth_token_secret_name: str = "yt-oauth-token"

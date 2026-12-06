@@ -3,9 +3,12 @@ import typer
 
 from yt.config import get_settings
 from yt.doctor import run_checks
+from yt.gcp.cli import gcp_app
 from yt.logging_setup import setup_logging
 
 app = typer.Typer(help="Psychology Seekers YouTube ingestion.", no_args_is_help=True)
+
+app.add_typer(gcp_app, name="gcp")
 
 
 @app.callback()
