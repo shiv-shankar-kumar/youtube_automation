@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     bq_dataset: str = "yt_dev_ingestion"
     youtube_channel_id: str = ""
     google_oauth_client_file: str = "secrets/client_secret.json"
+    oauth_token_file: str = "secrets/token.json"  # local dev only; Secret Manager in the cloud
     oauth_token_secret_name: str = "yt-oauth-token"
     max_api_calls_per_run: int = 200
     log_level: str = "INFO"

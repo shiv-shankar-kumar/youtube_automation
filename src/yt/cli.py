@@ -3,8 +3,12 @@ import typer
 
 from yt.config import get_settings
 from yt.doctor import run_checks
+from yt.gcp import bigquery as bq
 from yt.gcp.cli import gcp_app
+from yt.ingest.videos import run_ingest_videos
 from yt.logging_setup import setup_logging
+from yt.quality import checks
+from yt.youtube import auth
 
 app = typer.Typer(help="Psychology Seekers YouTube ingestion.", no_args_is_help=True)
 
@@ -31,6 +35,48 @@ def doctor() -> None:
         typer.echo(f"\n{failed} required check(s) failed. Fill in .env (see .env.example).")
         raise typer.Exit(code=1)
     typer.echo("\nAll required checks passed.")
+
+
+@app.command("auth")
+def auth_cmd(service: str = typer.Argument("youtube"),
+             manual: bool = typer.Option(False, "--manual", help="Paste the redirect URL by hand.")) -> None:
+    """Sign in to YouTube (read-only) and save the token locally."""
+    if service != "youtube":
+        raise typer.BadParameter("only 'youtube' is supported")
+    try:
+        auth.login(get_settings(), manual=manual)
+    except auth.AuthError as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=1)
+    typer.echo("Saved token. Next: yt ingest videos")
+
+
+ingest_app = typer.Typer(help="Ingestion jobs.", no_args_is_help=True)
+app.add_typer(ingest_app, name="ingest")
+
+
+@ingest_app.command("videos")
+def ingest_videos() -> None:
+    """Data API -> raw (GCS) -> staging -> dim_video + fact_snapshot (adhoc)."""
+    raise typer.Exit(code=run_ingest_videos(get_settings()))
+
+
+dq_app = typer.Typer(help="Data quality.", no_args_is_help=True)
+app.add_typer(dq_app, name="dq")
+
+
+@dq_app.command("run")
+def dq_run() -> None:
+    """Run quality checks, save to dq_results, exit non-zero on any failure."""
+    s = get_settings()
+    client = bq.get_client(s)
+    results = checks.run_checks(client, s)
+    run_id = checks.new_run_id()
+    checks.save_results(client, s, run_id, results)
+    for name, table, passed, details in results:
+        typer.echo(f"[{'PASS' if passed else 'FAIL'}] {table}.{name}: {details}")
+    if not all(r[2] for r in results):
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":

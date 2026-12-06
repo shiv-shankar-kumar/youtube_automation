@@ -42,22 +42,25 @@ def create_tables(client: bigquery.Client, ddl: dict[str, str], skip: set[str]) 
 
 def log_run(client: bigquery.Client, s: Settings, job: str, mode: str, status: str,
             rows_read: int = 0, rows_written: int = 0, api_calls: int = 0,
-            error: str | None = None) -> str:
+            error: str | None = None, run_id: str | None = None,
+            started_at: datetime | None = None) -> str:
     """Write one row to ingestion_runs and return its run_id.
 
     Uses an INSERT query (not streaming) so the row is visible immediately.
     """
-    run_id = uuid.uuid4().hex[:12]
+    run_id = run_id or uuid.uuid4().hex[:12]
     now = datetime.now(UTC)
+    started = started_at or now
     sql = f"""
         INSERT INTO `{s.gcp_project_id}.{s.bq_dataset}.ingestion_runs`
         (run_id, job, mode, started_at, finished_at, status, rows_read, rows_written, api_calls, error)
-        VALUES (@run_id, @job, @mode, @t, @t, @status, @rr, @rw, @api, @error)
+        VALUES (@run_id, @job, @mode, @started, @t, @status, @rr, @rw, @api, @error)
     """
     params = [
         bigquery.ScalarQueryParameter("run_id", "STRING", run_id),
         bigquery.ScalarQueryParameter("job", "STRING", job),
         bigquery.ScalarQueryParameter("mode", "STRING", mode),
+        bigquery.ScalarQueryParameter("started", "TIMESTAMP", started),
         bigquery.ScalarQueryParameter("t", "TIMESTAMP", now),
         bigquery.ScalarQueryParameter("status", "STRING", status),
         bigquery.ScalarQueryParameter("rr", "INT64", rows_read),

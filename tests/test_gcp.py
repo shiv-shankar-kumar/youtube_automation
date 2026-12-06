@@ -7,7 +7,7 @@ from yt.gcp.bigquery import load_ddl
 runner = CliRunner()
 EXPECTED = {"dim_video", "dim_thumbnail", "script_versions", "fact_snapshot", "fact_video_daily",
             "fact_traffic_source_daily", "fact_retention_curve", "fact_audience",
-            "ingestion_runs", "dq_results"}
+            "ingestion_runs", "dq_results", "stg_youtube_videos"}
 
 
 def test_ddl_covers_all_tables_and_fills_dataset():
@@ -22,7 +22,7 @@ def test_ddl_covers_all_tables_and_fills_dataset():
 
 def test_every_table_has_lineage_columns():
     for name, sql in load_ddl(Settings(gcp_project_id="p", _env_file=None)).items():
-        if name not in ("dq_results", "ingestion_runs"):
+        if name not in ("dq_results", "ingestion_runs", "stg_youtube_videos"):
             assert "ingested_at" in sql and "source_run_id" in sql, name
 
 
