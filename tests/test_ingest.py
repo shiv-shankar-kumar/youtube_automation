@@ -86,3 +86,45 @@ def test_download_retries_5xx_but_not_404(monkeypatch):
     codes[:] = [404]
     with pytest.raises(urllib.error.HTTPError):
         thumbnails.download("http://x", sleep=lambda s: None)
+
+
+SRT = b"""1
+00:00:01,000 --> 00:00:03,000
+Hello &amp; welcome <i>everyone</i>
+
+2
+00:00:03,500 --> 00:00:05,000
+{\\an8}In 2023
+we began.
+"""
+
+
+def test_normalise_srt_strips_timestamps_and_markup_keeps_words():
+    from yt.ingest.captions import normalise_srt
+    assert normalise_srt(SRT) == "Hello & welcome everyone In 2023 we began."
+
+
+def test_choose_track_prefers_standard_over_asr_and_skips_failed():
+    from yt.youtube.captions import choose_track
+    asr = {"id": "a", "snippet": {"trackKind": "ASR", "status": "serving"}}
+    std = {"id": "s", "snippet": {"trackKind": "standard", "status": "serving"}}
+    bad = {"id": "f", "snippet": {"trackKind": "standard", "status": "failed"}}
+    forced = {"id": "x", "snippet": {"trackKind": "forced", "status": "serving"}}
+    assert choose_track([asr, std])["id"] == "s"
+    assert choose_track([bad, asr])["id"] == "a"
+    assert choose_track([forced, bad]) is None
+    assert choose_track([]) is None
+
+
+def test_counter_tracks_quota_units():
+    c = ApiCounter(10)
+    c.spend(50)
+    c.spend(200)
+    assert (c.calls, c.units) == (2, 250)
+
+
+def test_quota_error_detected():
+    from yt.youtube.captions import is_quota_error
+    err = HttpError(Resp(403), b'{"error":{"errors":[{"reason":"quotaExceeded"}]}}')
+    assert is_quota_error(err)
+    assert not is_quota_error(HttpError(Resp(403), b'{"error":{"errors":[{"reason":"forbidden"}]}}'))

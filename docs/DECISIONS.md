@@ -13,3 +13,8 @@
 | 2026-12-06 | Thumbnails are downloaded from the URL stored in `dim_video.current_thumbnail_url` (API-returned, maxres first) with plain HTTPS GET, no API quota | CLAUDE.md section 8: URL comes from the official API; image host is not quota-metered |
 | 2026-12-06 | A failed thumbnail download writes no `dim_thumbnail` row and fails the run; the DQ check lists the video | Never invent data; no status column exists on this table |
 | 2026-12-06 | `dim_thumbnail` MERGE key is (video_id, sha256); version = max version for the video + 1 | Re-runs are no-ops; a changed image becomes the next version |
+| 2026-12-07 | Captions run on a per-run quota budget (`CAPTION_QUOTA_BUDGET`, default 9000) with 250 units reserved per video | Official docs: captions.list 50 + captions.download 200 units; default daily quota 10,000 shared by the project |
+| 2026-12-07 | Captions are requested with `tfmt=srt` and stored as `.srt`, never overwritten (hash suffix on a name clash) | Predictable parseable format; the API's default format varies by track |
+| 2026-12-07 | `[music]`-style cues from ASR tracks are kept in `text`; only timestamps and markup are stripped | Never edit the words; downstream consumers can filter cues |
+| 2026-12-07 | Resume rule: skip videos whose script row is `ok` or `unavailable`; retry `error` | Makes the multi-day job restartable without repeating paid calls |
+| 2026-12-07 | The captions scope (`youtube.force-ssl`) is requested only via `yt auth youtube --captions` and only `youtube/captions.py` uses it | CLAUDE.md: that scope may be used only for caption list and download |

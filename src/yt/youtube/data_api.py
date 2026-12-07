@@ -21,17 +21,20 @@ class ApiCounter:
     def __init__(self, limit: int):
         self.limit = limit
         self.calls = 0
+        self.units = 0  # quota units spent (captions calls cost more than 1)
 
-    def spend(self) -> None:
+    def spend(self, cost: int = 1) -> None:
         if self.calls >= self.limit:
             raise BudgetExceeded(f"Reached MAX_API_CALLS_PER_RUN={self.limit}")
         self.calls += 1
+        self.units += cost
 
 
-def execute(request, counter: ApiCounter, max_retries: int = 5, sleep=time.sleep) -> dict:
+def execute(request, counter: ApiCounter, max_retries: int = 5, sleep=time.sleep,
+            cost: int = 1):
     """Run one request. Retry 429/5xx with exponential backoff; other errors raise at once."""
     for attempt in range(max_retries + 1):
-        counter.spend()  # every attempt is a real call, so count it
+        counter.spend(cost)  # every attempt is a real call, so count it
         try:
             return request.execute()
         except HttpError as exc:

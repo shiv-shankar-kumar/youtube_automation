@@ -61,6 +61,38 @@ def thumbnail_checks(client: bigquery.Client, s: Settings) -> list[Result]:
     return out
 
 
+def script_checks(client: bigquery.Client, s: Settings, require_full: bool = True) -> list[Result]:
+    """Script rows: coverage, unique keys, text rules, and every gcs_uri exists in GCS.
+
+    require_full=False is for a resumable run that stopped early: coverage then reports
+    progress instead of failing (the strict `yt dq run` always requires full coverage).
+    """
+    d = f"`{s.gcp_project_id}.{s.bq_dataset}`"
+    out: list[Result] = []
+    missing = [r[0] for r in client.query(
+        f"SELECT video_id FROM {d}.dim_video WHERE video_id NOT IN "
+        f"(SELECT video_id FROM {d}.script_versions WHERE status IN ('ok', 'unavailable'))").result()]
+    out.append(("every_video_has_script", "script_versions", not missing or not require_full,
+                f"{len(missing)} video(s) still without an ok/unavailable row"))
+    dup = _scalar(client, f"SELECT COUNT(*) FROM (SELECT 1 FROM {d}.script_versions "
+                          "GROUP BY video_id, version HAVING COUNT(*) > 1)")
+    out.append(("no_duplicate_keys", "script_versions", dup == 0, f"{dup} duplicated (video_id, version)"))
+    bad = _scalar(client, f"SELECT COUNT(*) FROM {d}.script_versions WHERE "
+                          "(status = 'ok' AND (text IS NULL OR text_sha256 IS NULL OR gcs_uri IS NULL)) OR "
+                          "(status != 'ok' AND text IS NOT NULL) OR "
+                          "(status = 'unavailable' AND status_reason IS NULL)")
+    out.append(("status_rules", "script_versions", bad == 0,
+                f"{bad} row(s) break: ok needs text+uri, others no text, unavailable needs a reason"))
+    uris = [r[0] for r in client.query(
+        f"SELECT gcs_uri FROM {d}.script_versions WHERE gcs_uri IS NOT NULL").result()]
+    existing = {f"gs://{s.gcs_bucket}/{b.name}" for b in storage.Client(project=s.gcp_project_id)
+                .list_blobs(s.gcs_bucket, prefix="raw/youtube_data/captions/")}
+    gone = [u for u in uris if u not in existing]
+    out.append(("gcs_uri_exists", "script_versions", not gone,
+                f"{len(gone)} of {len(uris)} gcs_uri missing in GCS"))
+    return out
+
+
 def save_results(client: bigquery.Client, s: Settings, run_id: str, results: list[Result]) -> None:
     """Write results to dq_results (DML insert so rows are visible at once)."""
     now = datetime.now(UTC).isoformat()

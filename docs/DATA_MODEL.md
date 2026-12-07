@@ -14,3 +14,8 @@ DDL in `sql/ddl/` is the source of truth; refined loads are MERGEs in `sql/merge
 - All 102 videos (94 public, 5 unlisted, 3 private) returned a downloadable thumbnail; all are 1280x720 (maxres). `privacy_status` lives in `dim_video`; join on `video_id`.
 - Files: `gs://<bucket>/raw/youtube_data/thumbnails/<video_id>/<sha256>.jpg`. Same bytes = same name, so re-runs never duplicate.
 - Version 1 is "what YouTube serves on the capture date", not necessarily the original upload thumbnail.
+
+## Captions (M4 step B)
+- Quota: captions.list = 50 units, captions.download = 200 units, default 10,000/day, reset at midnight Pacific. 102 videos ~ 25,500 units ~ 3 days.
+- Both calls need `youtube.force-ssl`; download needs permission to edit the video's captions (the channel owner).
+- Trial run (3 newest videos): all were auto-generated (`asr`), English. A transcript is spoken text, not the original written script; ASR text contains cues like `[music]` and may have recognition errors.

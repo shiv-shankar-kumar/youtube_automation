@@ -5,6 +5,7 @@ from yt.config import get_settings
 from yt.doctor import run_checks
 from yt.gcp import bigquery as bq
 from yt.gcp.cli import gcp_app
+from yt.ingest.captions import run_ingest_captions
 from yt.ingest.thumbnails import run_ingest_thumbnails
 from yt.ingest.videos import run_ingest_videos
 from yt.logging_setup import setup_logging
@@ -40,12 +41,13 @@ def doctor() -> None:
 
 @app.command("auth")
 def auth_cmd(service: str = typer.Argument("youtube"),
-             manual: bool = typer.Option(False, "--manual", help="Paste the redirect URL by hand.")) -> None:
+             manual: bool = typer.Option(False, "--manual", help="Paste the redirect URL by hand."),
+             captions: bool = typer.Option(False, "--captions", help="Also grant the captions scope.")) -> None:
     """Sign in to YouTube (read-only) and save the token locally."""
     if service != "youtube":
         raise typer.BadParameter("only 'youtube' is supported")
     try:
-        auth.login(get_settings(), manual=manual)
+        auth.login(get_settings(), manual=manual, captions=captions)
     except auth.AuthError as exc:
         typer.echo(str(exc))
         raise typer.Exit(code=1)
@@ -68,6 +70,12 @@ def ingest_thumbnails() -> None:
     raise typer.Exit(code=run_ingest_thumbnails(get_settings()))
 
 
+@ingest_app.command("captions")
+def ingest_captions(limit: int = typer.Option(None, "--limit", help="Process at most N videos.")) -> None:
+    """Caption tracks -> GCS + script_versions. Resumable; stops before the quota budget."""
+    raise typer.Exit(code=run_ingest_captions(get_settings(), limit))
+
+
 dq_app = typer.Typer(help="Data quality.", no_args_is_help=True)
 app.add_typer(dq_app, name="dq")
 
@@ -77,7 +85,7 @@ def dq_run() -> None:
     """Run quality checks, save to dq_results, exit non-zero on any failure."""
     s = get_settings()
     client = bq.get_client(s)
-    results = checks.run_checks(client, s) + checks.thumbnail_checks(client, s)
+    results = checks.run_checks(client, s) + checks.thumbnail_checks(client, s) + checks.script_checks(client, s)
     run_id = checks.new_run_id()
     checks.save_results(client, s, run_id, results)
     for name, table, passed, details in results:

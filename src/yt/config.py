@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     oauth_token_file: str = "secrets/token.json"  # local dev only; Secret Manager in the cloud
     oauth_token_secret_name: str = "yt-oauth-token"
     max_api_calls_per_run: int = 200
+    # Captions cost 50 (list) + 200 (download) units; default daily quota is 10,000.
+    caption_quota_budget: int = 9000
     log_level: str = "INFO"
 
 
