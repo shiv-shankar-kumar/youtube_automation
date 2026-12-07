@@ -37,6 +37,17 @@ def video_reports(video_id: str, start: str, end: str) -> list[tuple[str, dict]]
     ]
 
 
+def year_chunks(start: str, end: str) -> list[tuple[str, str]]:
+    """Split a date range at calendar-year boundaries: [(start, end), ...]."""
+    first, last = date.fromisoformat(start), date.fromisoformat(end)
+    chunks = []
+    while first <= last:
+        stop = min(date(first.year, 12, 31), last)
+        chunks.append((str(first), str(stop)))
+        first = stop + timedelta(days=1)
+    return chunks
+
+
 def public_videos(client, s: Settings) -> list[dict]:
     d = f"`{s.gcp_project_id}.{s.bq_dataset}`"
     return [dict(r) for r in client.query(
@@ -75,6 +86,19 @@ class Run:
                                  "response_json": json.dumps(page, ensure_ascii=False)})
         if not any(p.get("rows") for p in pages):
             self.empty += 1
+
+    def fetch_in_year_chunks(self, report_type: str, params: dict, video_id: str) -> None:
+        """Fallback when the API answers HTTP 500 for a long date range: ask year by year.
+        Rows are queued only if every chunk succeeds, so a half-fetched video is never
+        marked as done (and therefore gets retried on the next run)."""
+        mark = len(self.pending)
+        try:
+            for a, b in year_chunks(params["startDate"], params["endDate"]):
+                self.fetch(report_type, {**params, "startDate": a, "endDate": b}, video_id,
+                           file_stem=f"{video_id}_{a[:4]}")
+        except Exception:
+            del self.pending[mark:]
+            raise
 
     def flush(self) -> None:
         """Save queued rows to staging, then MERGE this run's rows into the fact tables."""
@@ -122,7 +146,14 @@ def run_ingest_analytics(s: Settings, limit: int | None = None) -> int:
                 if (report_type, v["video_id"], None) in done:
                     continue
                 try:
-                    run.fetch(report_type, params, v["video_id"])
+                    try:
+                        run.fetch(report_type, params, v["video_id"])
+                    except HttpError as exc:
+                        if exc.resp.status != 500:
+                            raise
+                        run.fetch_in_year_chunks(report_type, params, v["video_id"])
+                        typer.echo(f"  {report_type} {v['video_id']}: HTTP 500 on full range; "
+                                   "fetched year by year")
                     run.fetched[report_type] += 1
                 except HttpError as exc:
                     if data_api.is_quota_error(exc):

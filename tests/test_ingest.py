@@ -157,3 +157,10 @@ def test_query_pages_pages_until_short_page():
     yt = YT()
     pages = api.query_pages(yt, ApiCounter(10), metrics="views")
     assert len(pages) == 2 and yt.reports_obj.starts == [1, 1 + api.PAGE_SIZE]
+
+
+def test_year_chunks_split_at_year_boundaries():
+    from yt.ingest.analytics import year_chunks
+    assert year_chunks("2023-11-29", "2025-02-03") == [
+        ("2023-11-29", "2023-12-31"), ("2024-01-01", "2024-12-31"), ("2025-01-01", "2025-02-03")]
+    assert year_chunks("2026-03-01", "2026-03-05") == [("2026-03-01", "2026-03-05")]

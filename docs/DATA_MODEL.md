@@ -27,3 +27,7 @@ DDL in `sql/ddl/` is the source of truth; refined loads are MERGEs in `sql/merge
 - `likes` is reported per day and can be -1 (see DECISIONS); stored as received.
 - Per-video scope is public videos only (94); non-public videos have no analytics rows.
 - Sanity check (3 videos): sum of daily `views` equals the Data API `view_count` exactly.
+- Backfill result (2026-12-07): `fact_video_daily` 38,717 rows, `fact_traffic_source_daily` 116,541, `fact_retention_curve` 9,400 (94 videos x 100 points), `fact_audience` 228 (channel scope; age/gender have percentages, country/device have `viewer_percentage` NULL because the API gave views; the real values are in `stg_youtube_analytics`). `impressions` / `impressions_ctr` are NULL in every row.
+- **Reconciliation:** for 71 of 94 videos the sum of daily Analytics views equals the Data API `view_count` exactly. For the other 23 the Data API count is higher by at most 985 views (0.09% for the largest); no video is lower. This fits Analytics' 48-72 h latency (the Data API is live), but I have not proven that cause.
+- The `reports.query` endpoint returned HTTP 500 for the lifetime range of two videos; they were fetched year by year (see DECISIONS).
+- Studio spot-check of three videos: PENDING (owner to compare; see the table given in the M5 summary).
