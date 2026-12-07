@@ -7,8 +7,9 @@ from google.cloud import storage
 from yt.config import Settings
 
 
-def raw_path(entity: str, run_dt: datetime, run_id: str, filename: str) -> str:
-    return (f"raw/youtube_data/{entity}/dt={run_dt:%Y-%m-%d}/run_id={run_id}/{filename}")
+def raw_path(entity: str, run_dt: datetime, run_id: str, filename: str,
+             source: str = "youtube_data") -> str:
+    return (f"raw/{source}/{entity}/dt={run_dt:%Y-%m-%d}/run_id={run_id}/{filename}")
 
 
 def write_raw_json(s: Settings, path: str, payload: object) -> str:

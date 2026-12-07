@@ -128,3 +128,32 @@ def test_quota_error_detected():
     err = HttpError(Resp(403), b'{"error":{"errors":[{"reason":"quotaExceeded"}]}}')
     assert is_quota_error(err)
     assert not is_quota_error(HttpError(Resp(403), b'{"error":{"errors":[{"reason":"forbidden"}]}}'))
+
+
+def test_video_reports_use_valid_combinations():
+    from yt.ingest.analytics import video_reports
+    reports = dict(video_reports("abc", "2024-01-01", "2024-02-01"))
+    assert set(reports) == {"video_daily", "traffic_daily", "retention"}
+    assert all(p["filters"] == "video==abc" for p in reports.values())
+    assert reports["video_daily"]["dimensions"] == "day"
+    assert reports["traffic_daily"]["dimensions"] == "day,insightTrafficSourceType"
+    assert reports["retention"]["dimensions"] == "elapsedVideoTimeRatio"
+
+
+def test_query_pages_pages_until_short_page():
+    from yt.youtube import analytics_api as api
+
+    class Reports:
+        def __init__(self): self.starts = []
+        def query(self, **kw):
+            self.starts.append(kw["startIndex"])
+            n = api.PAGE_SIZE if kw["startIndex"] == 1 else 5
+            return type("R", (), {"execute": lambda s: {"rows": [[0]] * n}})()
+
+    class YT:
+        reports_obj = Reports()
+        def reports(self): return self.reports_obj
+
+    yt = YT()
+    pages = api.query_pages(yt, ApiCounter(10), metrics="views")
+    assert len(pages) == 2 and yt.reports_obj.starts == [1, 1 + api.PAGE_SIZE]

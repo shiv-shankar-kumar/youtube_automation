@@ -19,3 +19,11 @@ DDL in `sql/ddl/` is the source of truth; refined loads are MERGEs in `sql/merge
 - Quota: captions.list = 50 units, captions.download = 200 units, default 10,000/day, reset at midnight Pacific. 102 videos ~ 25,500 units ~ 3 days.
 - Both calls need `youtube.force-ssl`; download needs permission to edit the video's captions (the channel owner).
 - Trial run (3 newest videos): all were auto-generated (`asr`), English. A transcript is spoken text, not the original written script; ASR text contains cues like `[music]` and may have recognition errors.
+
+## Analytics (M5)
+- Reports used: per video `day` (9 metrics), `day,insightTrafficSourceType`, `elapsedVideoTimeRatio` (retention, one video per query); channel `ageGroup`, `gender`, `country`, `deviceType`.
+- **Impressions and CTR are NOT available** from the Analytics API: a probe with `videoThumbnailImpressions,videoThumbnailImpressionsClickRate` returned HTTP 400 "query is not supported". `impressions` and `impressions_ctr` stay NULL.
+- **Latency:** the newest days are missing (data arrives 48-72 h late). Missing days are simply absent rows.
+- `likes` is reported per day and can be -1 (see DECISIONS); stored as received.
+- Per-video scope is public videos only (94); non-public videos have no analytics rows.
+- Sanity check (3 videos): sum of daily `views` equals the Data API `view_count` exactly.

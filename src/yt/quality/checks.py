@@ -93,6 +93,39 @@ def script_checks(client: bigquery.Client, s: Settings, require_full: bool = Tru
     return out
 
 
+def analytics_checks(client: bigquery.Client, s: Settings) -> list[Result]:
+    """Analytics facts: unique keys, no negatives, no future dates, only known public videos."""
+    d = f"`{s.gcp_project_id}.{s.bq_dataset}`"
+    out: list[Result] = []
+    for table, key in (("fact_video_daily", "video_id, date"),
+                       ("fact_traffic_source_daily", "video_id, date, traffic_source_type"),
+                       ("fact_retention_curve", "video_id, elapsed_video_time_ratio"),
+                       ("fact_audience", "scope, date_range, dimension, value")):
+        dup = _scalar(client, f"SELECT COUNT(*) FROM (SELECT 1 FROM {d}.{table} "
+                              f"GROUP BY {key} HAVING COUNT(*) > 1)")
+        out.append(("no_duplicate_keys", table, dup == 0, f"{dup} duplicated ({key})"))
+    # `likes` is excluded: the API reports it per day net of removed likes, so -1 is real data.
+    neg = _scalar(client, f"SELECT COUNT(*) FROM {d}.fact_video_daily WHERE views < 0 OR comments < 0 "
+                          "OR shares < 0 OR estimated_minutes_watched < 0 OR subscribers_gained < 0 "
+                          "OR subscribers_lost < 0")
+    out.append(("no_negative_counts", "fact_video_daily", neg == 0, f"{neg} negative values (likes excluded)"))
+    neg_likes = _scalar(client, f"SELECT COUNT(*) FROM {d}.fact_video_daily WHERE likes < 0")
+    out.append(("negative_likes_info", "fact_video_daily", True,
+                f"{neg_likes} day(s) with net-negative likes, kept as received"))
+    fut = _scalar(client, f"SELECT COUNT(*) FROM {d}.fact_video_daily WHERE date > CURRENT_DATE()")
+    out.append(("no_future_dates", "fact_video_daily", fut == 0, f"{fut} future dates"))
+    for table in ("fact_video_daily", "fact_traffic_source_daily", "fact_retention_curve"):
+        orphan = _scalar(client, f"SELECT COUNT(*) FROM {d}.{table} WHERE video_id NOT IN "
+                                 f"(SELECT video_id FROM {d}.dim_video)")
+        out.append(("video_in_dim_video", table, orphan == 0, f"{orphan} rows for unknown videos"))
+    cov = next(dict(r) for r in client.query(
+        f"SELECT COUNT(*) AS pub, COUNTIF(video_id IN (SELECT video_id FROM {d}.fact_video_daily)) "
+        f"AS with_daily FROM {d}.dim_video WHERE privacy_status = 'public'").result())
+    out.append(("coverage_info", "fact_video_daily", True,
+                f"{cov['with_daily']} of {cov['pub']} public videos have daily rows (gaps stay empty)"))
+    return out
+
+
 def save_results(client: bigquery.Client, s: Settings, run_id: str, results: list[Result]) -> None:
     """Write results to dq_results (DML insert so rows are visible at once)."""
     now = datetime.now(UTC).isoformat()

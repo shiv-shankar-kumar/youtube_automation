@@ -5,6 +5,7 @@ from yt.config import get_settings
 from yt.doctor import run_checks
 from yt.gcp import bigquery as bq
 from yt.gcp.cli import gcp_app
+from yt.ingest.analytics import run_ingest_analytics
 from yt.ingest.captions import run_ingest_captions
 from yt.ingest.thumbnails import run_ingest_thumbnails
 from yt.ingest.videos import run_ingest_videos
@@ -42,12 +43,13 @@ def doctor() -> None:
 @app.command("auth")
 def auth_cmd(service: str = typer.Argument("youtube"),
              manual: bool = typer.Option(False, "--manual", help="Paste the redirect URL by hand."),
-             captions: bool = typer.Option(False, "--captions", help="Also grant the captions scope.")) -> None:
+             captions: bool = typer.Option(False, "--captions", help="Also grant the captions scope."),
+             analytics: bool = typer.Option(False, "--analytics", help="Also grant the analytics scope.")) -> None:
     """Sign in to YouTube (read-only) and save the token locally."""
     if service != "youtube":
         raise typer.BadParameter("only 'youtube' is supported")
     try:
-        auth.login(get_settings(), manual=manual, captions=captions)
+        auth.login(get_settings(), manual=manual, captions=captions, analytics=analytics)
     except auth.AuthError as exc:
         typer.echo(str(exc))
         raise typer.Exit(code=1)
@@ -77,6 +79,17 @@ def ingest_captions(limit: int = typer.Option(None, "--limit", help="Process at 
     raise typer.Exit(code=run_ingest_captions(get_settings(), limit, privacy))
 
 
+@ingest_app.command("analytics")
+def ingest_analytics(
+    backfill: bool = typer.Option(False, "--backfill", help="Analytics history for public videos."),
+    limit: int = typer.Option(None, "--limit", help="Only the first N videos (test run)."),
+) -> None:
+    """Analytics API -> raw -> staging -> fact tables (public videos + channel audience)."""
+    if not backfill:
+        raise typer.BadParameter("pass --backfill")
+    raise typer.Exit(code=run_ingest_analytics(get_settings(), limit))
+
+
 dq_app = typer.Typer(help="Data quality.", no_args_is_help=True)
 app.add_typer(dq_app, name="dq")
 
@@ -86,7 +99,7 @@ def dq_run() -> None:
     """Run quality checks, save to dq_results, exit non-zero on any failure."""
     s = get_settings()
     client = bq.get_client(s)
-    results = checks.run_checks(client, s) + checks.thumbnail_checks(client, s) + checks.script_checks(client, s)
+    results = checks.run_checks(client, s) + checks.thumbnail_checks(client, s) + checks.script_checks(client, s) + checks.analytics_checks(client, s)
     run_id = checks.new_run_id()
     checks.save_results(client, s, run_id, results)
     for name, table, passed, details in results:

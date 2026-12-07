@@ -19,3 +19,8 @@
 | 2026-12-07 | Resume rule: skip videos whose script row is `ok` or `unavailable`; retry `error` | Makes the multi-day job restartable without repeating paid calls |
 | 2026-12-07 | The captions scope (`youtube.force-ssl`) is requested only via `yt auth youtube --captions` and only `youtube/captions.py` uses it | CLAUDE.md: that scope may be used only for caption list and download |
 | 2026-12-07 | `yt ingest captions --privacy public` limits a run to one privacy_status; the strict full-coverage check is relaxed while a filter is active | Owner chose to caption the 94 public videos first and leave the 8 non-public for later |
+| 2026-12-07 | Analytics scope `yt-analytics.readonly` added via `yt auth youtube --analytics`; sign-in keeps scopes already granted | Needed for reports.query; a single token file means scopes only ever grow |
+| 2026-12-07 | M5 per-video reports cover public videos only; channel audience is channel-level only | Owner decision |
+| 2026-12-07 | Country/device audience: try `viewerPercentage`, fall back to `views`; `viewer_percentage` stays NULL when the metric is not viewerPercentage | Owner chose option (a): never invent a metric; real values stay in `stg_youtube_analytics` |
+| 2026-12-07 | `fact_video_daily.likes` may be negative and is kept as received; the "no negative counts" check excludes likes and reports negative-like days as info | Real data: 60 of 1,780 rows are -1 (looks like net likes on days a like was removed; not confirmed in the docs). CLAUDE.md's "counts not negative" does not fit this metric |
+| 2026-12-07 | `MAX_API_CALLS_PER_RUN` raised to 400 in local `.env` for the analytics backfill | About 290 calls needed; Analytics requests cost 1 unit each |

@@ -47,6 +47,11 @@ def execute(request, counter: ApiCounter, max_retries: int = 5, sleep=time.sleep
     raise RuntimeError("unreachable")
 
 
+def is_quota_error(exc: HttpError) -> bool:
+    """True when YouTube says the daily quota is used up (HTTP 403 quotaExceeded)."""
+    return exc.resp.status == 403 and b"quotaExceeded" in (exc.content or b"")
+
+
 def build_client(creds):
     return build("youtube", "v3", credentials=creds, cache_discovery=False)
 

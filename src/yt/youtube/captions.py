@@ -5,7 +5,7 @@ Nothing here can insert, update or delete a caption track.
 """
 from googleapiclient.errors import HttpError
 
-from yt.youtube.data_api import ApiCounter, execute
+from yt.youtube.data_api import ApiCounter, execute, is_quota_error
 
 LIST_COST = 50
 DOWNLOAD_COST = 200
@@ -14,10 +14,6 @@ COST_PER_VIDEO = LIST_COST + DOWNLOAD_COST  # worst case: one list + one downloa
 
 class QuotaExceeded(Exception):
     """YouTube says today's quota is used up. Stop cleanly and resume tomorrow."""
-
-
-def is_quota_error(exc: HttpError) -> bool:
-    return exc.resp.status == 403 and b"quotaExceeded" in (exc.content or b"")
 
 
 def list_tracks(yt, counter: ApiCounter, video_id: str) -> dict:
