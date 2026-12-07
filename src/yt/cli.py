@@ -71,9 +71,10 @@ def ingest_thumbnails() -> None:
 
 
 @ingest_app.command("captions")
-def ingest_captions(limit: int = typer.Option(None, "--limit", help="Process at most N videos.")) -> None:
+def ingest_captions(limit: int = typer.Option(None, "--limit", help="Process at most N videos."),
+                    privacy: str = typer.Option(None, "--privacy", help="Only this privacy_status, e.g. public.")) -> None:
     """Caption tracks -> GCS + script_versions. Resumable; stops before the quota budget."""
-    raise typer.Exit(code=run_ingest_captions(get_settings(), limit))
+    raise typer.Exit(code=run_ingest_captions(get_settings(), limit, privacy))
 
 
 dq_app = typer.Typer(help="Data quality.", no_args_is_help=True)

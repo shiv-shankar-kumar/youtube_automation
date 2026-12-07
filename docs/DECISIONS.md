@@ -18,3 +18,4 @@
 | 2026-12-07 | `[music]`-style cues from ASR tracks are kept in `text`; only timestamps and markup are stripped | Never edit the words; downstream consumers can filter cues |
 | 2026-12-07 | Resume rule: skip videos whose script row is `ok` or `unavailable`; retry `error` | Makes the multi-day job restartable without repeating paid calls |
 | 2026-12-07 | The captions scope (`youtube.force-ssl`) is requested only via `yt auth youtube --captions` and only `youtube/captions.py` uses it | CLAUDE.md: that scope may be used only for caption list and download |
+| 2026-12-07 | `yt ingest captions --privacy public` limits a run to one privacy_status; the strict full-coverage check is relaxed while a filter is active | Owner chose to caption the 94 public videos first and leave the 8 non-public for later |

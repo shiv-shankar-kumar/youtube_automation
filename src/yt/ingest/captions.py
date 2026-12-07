@@ -57,13 +57,15 @@ def store_caption(bucket: storage.Bucket, video_id: str, track_id: str, data: by
     raise RuntimeError("could not store caption file")  # pragma: no cover
 
 
-def todo_videos(client: bigquery.Client, s: Settings) -> list[dict]:
-    """Videos still needing a script row, newest first."""
+def todo_videos(client: bigquery.Client, s: Settings, privacy: str | None = None) -> list[dict]:
+    """Videos still needing a script row, newest first. Optionally one privacy_status only."""
     d = f"`{s.gcp_project_id}.{s.bq_dataset}`"
     sql = (f"SELECT v.video_id, v.privacy_status FROM {d}.dim_video v WHERE v.video_id NOT IN "
            f"(SELECT video_id FROM {d}.script_versions WHERE status IN ('ok', 'unavailable')) "
-           "ORDER BY v.published_at DESC")
-    return [dict(r) for r in client.query(sql).result()]
+           "AND (@privacy IS NULL OR v.privacy_status = @privacy) ORDER BY v.published_at DESC")
+    cfg = bigquery.QueryJobConfig(
+        query_parameters=[bigquery.ScalarQueryParameter("privacy", "STRING", privacy)])
+    return [dict(r) for r in client.query(sql, job_config=cfg).result()]
 
 
 def merge_rows(client: bigquery.Client, s: Settings, run_id: str, rows: list[dict]) -> int:
@@ -111,13 +113,13 @@ def process_video(yt, counter, bucket, s, run_id, started, video_id) -> dict:
                 text_sha256=hashlib.sha256(text.encode()).hexdigest(), **meta)
 
 
-def run_ingest_captions(s: Settings, limit: int | None = None) -> int:
+def run_ingest_captions(s: Settings, limit: int | None = None, privacy: str | None = None) -> int:
     """Exit code: 0 ok or stopped cleanly with work left, 1 failures."""
     run_id, started = uuid.uuid4().hex[:12], datetime.now(UTC)
     counter = data_api.ApiCounter(s.max_api_calls_per_run)
     client = bq.get_client(s)
-    todo = todo_videos(client, s)
-    typer.echo(f"{len(todo)} video(s) still need a script row. Quota budget {s.caption_quota_budget} "
+    todo = todo_videos(client, s, privacy)
+    typer.echo(f"{len(todo)} {privacy or 'any-privacy'} video(s) still need a script row. Quota budget {s.caption_quota_budget} "
                f"units, up to {captions.COST_PER_VIDEO} per video.")
     rows, written, stop_reason, error = [], 0, None, None
     try:
@@ -150,7 +152,7 @@ def run_ingest_captions(s: Settings, limit: int | None = None) -> int:
         stop_reason, error = str(exc), str(exc)
     errors = [r for r in rows if r["status"] == "error"]
     remaining = len(todo) - len(rows) + len(errors)
-    results = checks.script_checks(client, s, require_full=remaining == 0)
+    results = checks.script_checks(client, s, require_full=remaining == 0 and privacy is None)
     checks.save_results(client, s, run_id, results)
     for name, table, passed, details in results:
         typer.echo(f"[{'PASS' if passed else 'FAIL'}] {table}.{name}: {details}")
