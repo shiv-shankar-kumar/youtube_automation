@@ -27,4 +27,4 @@
 | 2026-12-07 | If `reports.query` answers HTTP 500 for a video's full date range, fetch it year by year; a video is only marked fetched if every chunk succeeds | Two videos (`JLRsziO4NZY`, `cM1YKc9W7tE`) 500'd on the lifetime range but worked in smaller windows; real data, nothing estimated |
 
 ## 2026-12-08 — M4 step B, captions day 3
-Run bfca32389e52: 19 ok, 0 unavailable, 0 error, 4,750 units. All 94 public videos now have a script row (92 ok... see DATA_MODEL counts via dq). The 8 non-public videos are deliberately not captioned, awaiting the owner's decision (~2,000 units).
+Run bfca32389e52: 19 ok, 0 unavailable, 0 error, 4,750 units. All 94 public videos now have a script row (93 rows: 92 ok, 1 unavailable). The 8 non-public videos are deliberately not captioned, awaiting the owner's decision (~2,000 units).
