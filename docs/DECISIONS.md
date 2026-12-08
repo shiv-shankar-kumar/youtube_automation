@@ -25,3 +25,6 @@
 | 2026-12-07 | `fact_video_daily.likes` may be negative and is kept as received; the "no negative counts" check excludes likes and reports negative-like days as info | Real data: 60 of 1,780 rows are -1 (looks like net likes on days a like was removed; not confirmed in the docs). CLAUDE.md's "counts not negative" does not fit this metric |
 | 2026-12-07 | `MAX_API_CALLS_PER_RUN` raised to 400 in local `.env` for the analytics backfill | About 290 calls needed; Analytics requests cost 1 unit each |
 | 2026-12-07 | If `reports.query` answers HTTP 500 for a video's full date range, fetch it year by year; a video is only marked fetched if every chunk succeeds | Two videos (`JLRsziO4NZY`, `cM1YKc9W7tE`) 500'd on the lifetime range but worked in smaller windows; real data, nothing estimated |
+
+## 2026-12-08 — M4 step B, captions day 3
+Run bfca32389e52: 19 ok, 0 unavailable, 0 error, 4,750 units. All 94 public videos now have a script row (92 ok... see DATA_MODEL counts via dq). The 8 non-public videos are deliberately not captioned, awaiting the owner's decision (~2,000 units).
