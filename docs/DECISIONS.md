@@ -28,3 +28,6 @@
 
 ## 2026-12-08 — M4 step B, captions day 3
 Run bfca32389e52: 19 ok, 0 unavailable, 0 error, 4,750 units. All 94 public videos now have a script row (93 rows: 92 ok, 1 unavailable). The 8 non-public videos are deliberately not captioned, awaiting the owner's decision (~2,000 units).
+
+## 2026-12-08 — Captions for the 8 non-public videos skipped
+Owner decision: no captions for the 8 non-public videos (saves ~2,000 units). They stay without a script_versions row, so the `every_video_has_script` check will keep listing them; it is informational for these 8.
