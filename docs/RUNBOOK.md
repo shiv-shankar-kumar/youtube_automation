@@ -33,3 +33,52 @@ The OAuth consent screen in **Testing** mode expires refresh tokens after **7 da
 
 ## Failures
 A failed task retries twice (10 minutes apart). After the last failure a row with `status = failed` is written to `ingestion_runs`.
+
+## Backup: export to Parquet
+```bash
+source .venv/bin/activate
+yt export parquet
+```
+Writes every table (12: refined, staging, `ingestion_runs`, `dq_results`) to `gs://yt-dev-ingestion/exports/dt=YYYY-MM-DD/<table>/part-*.parquet` using free BigQuery extract jobs. It also copies `sql/ddl`, `sql/merges` and `docs` next to the data and writes `manifest.json` **last** (table names, row counts, aggregates, schema, partitioning, export time). A folder without a manifest is an unfinished export and is ignored. An export never overwrites: a second export on the same day goes to `exports/dt=…/run_id=<id>/`. It refuses to run if an `ingestion_runs` row has status `running`, and fails if a table changes while it is exported (run it again). Airflow runs it weekly (`yt_weekly_export`, Sundays 11:00 IST; unpause it in the UI).
+
+Raw API files (`raw/`) are **not** in the exports. Download them now and then:
+`gcloud storage cp -r gs://yt-dev-ingestion/raw ~/backups/yt-raw-$(date +%F)`
+
+## Restore
+```bash
+bq --location=asia-south2 mk --dataset youtube-automation-516912:yt_restore_test   # empty scratch dataset
+yt restore parquet --export-date 2026-12-09 --target-dataset yt_restore_test
+```
+It creates the tables from the export's own DDL (partitioning and clustering come back), loads the Parquet files, then prints manifest vs restored vs live row counts, aggregates (`SUM(views)`, `COUNT(DISTINCT video_id)` for `fact_video_daily`, `SUM(view_count)` for `fact_snapshot`) and partitioning/clustering for those two tables. Exit code 1 on any mismatch. Rules:
+- It **refuses** `yt_dev_ingestion` and any dataset with `prod` in its name unless you add `--force`.
+- It refuses a table that already has a different number of rows (would duplicate). A table that already has exactly the manifest's count is skipped, so a failed restore can be re-run.
+- `--create-dataset` creates a missing dataset in the project region.
+- If several exports exist for a date, the latest finished one is used.
+
+Delete the scratch dataset when done (this is yours to run): `bq rm -r -d youtube-automation-516912:yt_restore_test`
+
+## Download an export to your PC
+`gcloud storage cp -r gs://yt-dev-ingestion/exports/dt=2026-12-09 ~/backups/`
+
+## Rebuild everything from git + an export
+1. `git clone` the repo; create `.venv` (`python -m venv .venv && pip install -e .[dev]`); copy `.env.example` to `.env` and fill it in.
+2. Recreate the secrets below. Run `yt doctor`.
+3. Create the bucket and dataset (same location, `asia-south2`), and tables with `yt gcp init --env dev --apply`.
+4. If the dataset is empty, restore into it: `yt restore parquet --export-date DATE --target-dataset yt_dev_ingestion --force`.
+5. Raw files: upload your downloaded `raw/` copy back with `gcloud storage cp -r`. Thumbnails and captions can also be re-fetched with `yt ingest thumbnails` / `yt ingest captions` (captions cost quota).
+6. Airflow: `python -m venv .venv-airflow`, install Airflow 3.3.2 with the official constraints file, `source airflow/env.sh`, `airflow db migrate`.
+
+## Not backed up (and how to recreate)
+| Item | Recreate |
+|---|---|
+| `.env` | copy `.env.example`, fill in project, region, bucket, dataset, channel ID |
+| `secrets/*client*.json` (OAuth client) | Cloud Console -> APIs & Services -> Credentials -> create/download the Desktop app client |
+| `secrets/token.json` | `yt auth youtube --analytics --captions` (add `--manual` if no browser opens) |
+| GCP login | `gcloud auth application-default login` |
+| `airflow_home/` (run history, DB) | `airflow db migrate`; only run history is lost, DAGs live in git |
+| `.venv`, `.venv-airflow` | rebuild as above |
+| `raw/` in GCS | not in Parquet exports; download periodically (see above) |
+| Old thumbnails | YouTube only returns the current one; earlier versions cannot be recovered |
+
+## Bucket protection
+Object versioning is **not available** on `gs://yt-dev-ingestion` because it is a hierarchical-namespace bucket (GCS refuses it). The bucket keeps GCS soft delete (7 days): deleted or overwritten objects can be recovered for 7 days. A 30-day rule for old object versions is set but does nothing without versioning. For longer protection, download `exports/` and `raw/` to your PC regularly.

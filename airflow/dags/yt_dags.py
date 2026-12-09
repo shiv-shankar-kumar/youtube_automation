@@ -71,3 +71,15 @@ with DAG(
     BashOperator(task_id="snapshot_run",
                  bash_command=f"{YT} snapshot run {{{{ '--dry-run' if params.dry_run else '' }}}}",
                  execution_timeout=timedelta(minutes=30))
+
+with DAG(
+    dag_id="yt_weekly_export",
+    schedule="0 11 * * 0",  # Sundays 11:00 IST
+    start_date=pendulum.datetime(2026, 12, 1, tz=IST),
+    catchup=False,
+    max_active_runs=1,
+    default_args=default_args,
+    tags=["youtube"],
+) as weekly_export:
+    BashOperator(task_id="export_parquet", bash_command=f"{YT} export parquet",
+                 execution_timeout=timedelta(hours=1))

@@ -1,6 +1,7 @@
 """Typer entry point: `yt ...`. Commands are added milestone by milestone."""
 import typer
 
+from yt import backup
 from yt.config import get_settings
 from yt.doctor import run_checks
 from yt.gcp import bigquery as bq
@@ -109,6 +110,50 @@ def snapshot_run_cmd(
     except ValueError:
         raise typer.BadParameter("use an ISO timestamp, e.g. 2025-03-04T10:30:00+05:30")
     raise typer.Exit(code=run_snapshot(get_settings(), dry_run, when))
+
+
+export_app = typer.Typer(help="Backups.", no_args_is_help=True)
+app.add_typer(export_app, name="export")
+
+
+@export_app.command("parquet")
+def export_parquet() -> None:
+    """Export every table to Parquet in GCS (never overwrites) with a manifest."""
+    try:
+        manifest = backup.run_export(get_settings())
+    except backup.BackupError as exc:
+        typer.echo(f"Stopped: {exc}")
+        raise typer.Exit(code=1)
+    typer.echo(f"Export {manifest['export_id']} -> gs://{manifest['bucket']}/{manifest['prefix']}")
+    for table, f in manifest["tables"].items():
+        typer.echo(f"  {table}: {f['row_count']} rows")
+
+
+restore_app = typer.Typer(help="Restore from backups.", no_args_is_help=True)
+app.add_typer(restore_app, name="restore")
+
+
+@restore_app.command("parquet")
+def restore_parquet(
+    export_date: str = typer.Option(..., "--export-date", help="Export day, YYYY-MM-DD."),
+    target_dataset: str = typer.Option(..., "--target-dataset", help="Dataset to restore into."),
+    force: bool = typer.Option(False, "--force", help="Allow the live dev or a prod dataset."),
+    create_dataset: bool = typer.Option(False, "--create-dataset", help="Create the dataset if missing."),
+) -> None:
+    """Load an export back into a dataset, then compare it with the manifest and the live data."""
+    s = get_settings()
+    try:
+        manifest, prefix = backup.run_restore(s, export_date, target_dataset, force, create_dataset)
+        rows, ok = backup.verify(s, manifest, target_dataset)
+    except backup.BackupError as exc:
+        typer.echo(f"Stopped: {exc}")
+        raise typer.Exit(code=1)
+    typer.echo(f"Restored gs://{s.gcs_bucket}/{prefix} into {target_dataset}\n")
+    typer.echo(f"{'table':27} {'check':16} {'manifest':>16} {'restored':>16} {'live dev':>16}  result")
+    for t, name, m, r, d, note in rows:
+        typer.echo(f"{t:27} {name:16} {m:>16} {r:>16} {d:>16}  {note}")
+    typer.echo("\nALL MATCH" if ok else "\nMISMATCH FOUND")
+    raise typer.Exit(code=0 if ok else 1)
 
 
 @app.command("record-failure")
