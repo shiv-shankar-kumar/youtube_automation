@@ -18,6 +18,7 @@ DDL in `sql/ddl/` is the source of truth; refined loads are MERGEs in `sql/merge
 ## Captions (M4 step B)
 - Quota: captions.list = 50 units, captions.download = 200 units, default 10,000/day, reset at midnight Pacific. 102 videos ~ 25,500 units ~ 3 days.
 - Both calls need `youtube.force-ssl`; download needs permission to edit the video's captions (the channel owner).
+- Owner sign-off (2026-12-09): three thumbnails and three transcripts opened and confirmed. One transcript (`mafkGoaTsiU`) was missing one word; this is an ASR recognition error in the source track, kept as received (never edit the words).
 - Trial run (3 newest videos): all were auto-generated (`asr`), English. A transcript is spoken text, not the original written script; ASR text contains cues like `[music]` and may have recognition errors.
 
 ## Analytics (M5)
@@ -30,4 +31,4 @@ DDL in `sql/ddl/` is the source of truth; refined loads are MERGEs in `sql/merge
 - Backfill result (2026-12-07): `fact_video_daily` 38,717 rows, `fact_traffic_source_daily` 116,541, `fact_retention_curve` 9,400 (94 videos x 100 points), `fact_audience` 228 (channel scope; age/gender have percentages, country/device have `viewer_percentage` NULL because the API gave views; the real values are in `stg_youtube_analytics`). `impressions` / `impressions_ctr` are NULL in every row.
 - **Reconciliation:** for 71 of 94 videos the sum of daily Analytics views equals the Data API `view_count` exactly. For the other 23 the Data API count is higher by at most 985 views (0.09% for the largest); no video is lower. This fits Analytics' 48-72 h latency (the Data API is live), but I have not proven that cause.
 - The `reports.query` endpoint returned HTTP 500 for the lifetime range of two videos; they were fetched year by year (see DECISIONS).
-- Studio spot-check of three videos: PENDING (owner to compare; see the table given in the M5 summary).
+- Studio spot-check (2026-12-09), `fact_video_daily` only: `JLRsziO4NZY` and `cM1YKc9W7tE` (the two that needed the year-by-year fallback) match YouTube Studio. Rows end on 2026-12-04 because Analytics data arrives with a delay. Third video: PENDING. Traffic sources, retention and audience: not yet compared.
