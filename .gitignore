@@ -9,3 +9,5 @@ __pycache__/
 *.egg-info/
 token*.json
 client_secret*.json
+.venv-airflow/
+airflow_home/

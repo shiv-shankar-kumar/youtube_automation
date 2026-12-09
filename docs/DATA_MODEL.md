@@ -32,3 +32,11 @@ DDL in `sql/ddl/` is the source of truth; refined loads are MERGEs in `sql/merge
 - **Reconciliation:** for 71 of 94 videos the sum of daily Analytics views equals the Data API `view_count` exactly. For the other 23 the Data API count is higher by at most 985 views (0.09% for the largest); no video is lower. This fits Analytics' 48-72 h latency (the Data API is live), but I have not proven that cause.
 - The `reports.query` endpoint returned HTTP 500 for the lifetime range of two videos; they were fetched year by year (see DECISIONS).
 - Studio spot-check (2026-12-09), `fact_video_daily` only: `JLRsziO4NZY` and `cM1YKc9W7tE` (the two that needed the year-by-year fallback) match YouTube Studio. Rows end on 2026-12-04 because Analytics data arrives with a delay. Third video: PENDING. Traffic sources, retention and audience: not yet compared.
+
+## Snapshots (M6)
+- `fact_snapshot` rows with `offset_label = 'daily'`: one per public video published within the last 30 days, per Asia/Kolkata calendar day. Key: `video_id` + calendar day of `captured_at`. Counts come from the Data API only (`videos.list`).
+- A video is snapshotted while it is at most 30 full days old (day 30 included, day 31 not).
+- "Views at 48h / 7d / 15d" means the **last snapshot at or before that time** after publication. Never interpolate between snapshots.
+- A missed daily snapshot (for example the PC was off) **cannot be recovered**: the Data API only returns the current counts. The Analytics re-fetch (`--incremental`) fills daily metrics, not snapshots.
+- Older `adhoc` rows (one per `yt ingest videos` run) are kept as they are.
+- `fact_video_daily` and `fact_traffic_source_daily` are refreshed by `yt ingest analytics --incremental --days N`; the retention curve and channel audience are only refreshed by a full `--backfill`.

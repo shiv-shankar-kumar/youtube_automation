@@ -125,24 +125,38 @@ def probe_impressions(run: Run, video_id: str, today: date) -> str:
     return f"returned {len(page.get('rows', []))} row(s) - review before loading (not loaded)"
 
 
-def run_ingest_analytics(s: Settings, limit: int | None = None) -> int:
-    """Exit code: 0 ok or stopped cleanly, 1 failures."""
+def incremental_start(published: date, today: date, days: int) -> str:
+    """First day to re-fetch: N days back, but never before the video existed."""
+    return str(max(published, today - timedelta(days=days)))
+
+
+def run_ingest_analytics(s: Settings, limit: int | None = None,
+                         incremental_days: int | None = None) -> int:
+    """Exit code: 0 ok or stopped cleanly, 1 failures.
+
+    incremental_days=N re-fetches only the last N days of daily and traffic reports for every
+    public video (the MERGEs overwrite those days, so reruns are safe). It skips the retention
+    curve and channel audience, which are lifetime snapshots, not daily data."""
+    incremental = incremental_days is not None
     counter = data_api.ApiCounter(s.max_api_calls_per_run)
     client = bq.get_client(s)
-    run, error, stop_reason = None, None, None
+    run, error, stop_reason, auth_failed = None, None, None, False
     try:
         yt = api.build_client(auth.get_credentials(s, analytics=True))
         run = Run(s, client, yt, counter)
         today = datetime.now(UTC).date()
         videos = public_videos(client, s)
-        done = already_staged(client, s)
+        done = set() if incremental else already_staged(client, s)
         todo = videos if limit is None else videos[:limit]
         typer.echo(f"{len(videos)} public video(s); run {run.run_id}; call limit {s.max_api_calls_per_run}.")
-        if not done and videos:  # first run only: one unit, answers "are impressions available?"
+        if not done and videos and not incremental:  # first run only: one unit, answers "are impressions available?"
             typer.echo(f"Impressions/CTR probe: {probe_impressions(run, videos[0]['video_id'], today)}")
         for n, v in enumerate(todo, 1):
-            start = str(min(v["published"], today))
+            start = (incremental_start(v["published"], today, incremental_days) if incremental
+                     else str(min(v["published"], today)))
             for report_type, params in video_reports(v["video_id"], start, str(today)):
+                if incremental and report_type == "retention":
+                    continue
                 if (report_type, v["video_id"], None) in done:
                     continue
                 try:
@@ -162,7 +176,7 @@ def run_ingest_analytics(s: Settings, limit: int | None = None) -> int:
             if n % FLUSH_EVERY == 0:
                 run.flush()
                 typer.echo(f"  {n}/{len(todo)} videos done; API calls {counter.calls}")
-        if limit is None:  # channel audience only on a full run
+        if limit is None and not incremental:  # channel audience only on a full backfill
             first = min(v["published"] for v in videos)
             ranges = {"lifetime": (str(first), str(today)),
                       "last_365d": (str(today - timedelta(days=365)), str(today))}
@@ -174,6 +188,7 @@ def run_ingest_analytics(s: Settings, limit: int | None = None) -> int:
         run.flush()
     except (auth.AuthError, data_api.BudgetExceeded) as exc:
         stop_reason = str(exc)
+        auth_failed = isinstance(exc, auth.AuthError)
         if run:
             run.flush()
     except HttpError as exc:
@@ -184,7 +199,7 @@ def run_ingest_analytics(s: Settings, limit: int | None = None) -> int:
             run.flush()
     if run is None:
         typer.echo(f"Stopped: {stop_reason}")
-        return 1
+        return auth.EXIT_AUTH if auth_failed else 1
     results = checks.analytics_checks(client, s)
     checks.save_results(client, s, run.run_id, results)
     for name, table, passed, details in results:
@@ -196,11 +211,13 @@ def run_ingest_analytics(s: Settings, limit: int | None = None) -> int:
     bad = bool(run.failures) or error is not None or not all(r[2] for r in results) \
         or (stop_reason is not None and "scope" in stop_reason)
     status = "failed" if bad else ("partial" if stop_reason else "success")
-    bq.log_run(client, s, "ingest_analytics", "backfill", status, sum(run.fetched.values()),
+    bq.log_run(client, s, "ingest_analytics", "incremental" if incremental else "backfill", status, sum(run.fetched.values()),
                sum(run.fetched.values()), counter.calls,
                (stop_reason or "; ".join(run.failures))[:500] or None,
                run_id=run.run_id, started_at=run.started)
     typer.echo(f"Run {run.run_id}: {status}")
+    if bad and auth_failed:
+        return auth.EXIT_AUTH
     return 1 if bad else 0
 
 

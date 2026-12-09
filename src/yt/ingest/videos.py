@@ -48,9 +48,11 @@ def run_ingest_videos(s: Settings) -> int:
     except (auth.AuthError, data_api.BudgetExceeded, ValueError) as exc:
         typer.echo(f"Stopped: {exc}")
         error = str(exc)
+        code = auth.EXIT_AUTH if isinstance(exc, auth.AuthError) else 1
     except Exception as exc:
         log.exception("ingest failed")
         error = f"{type(exc).__name__}: {exc}"[:500]
+        code = 1
     bq.log_run(client, s, "ingest_videos", "adhoc", "failed", rows_read, rows_written,
                counter.calls, error, run_id=run_id, started_at=started)
-    return 1
+    return code

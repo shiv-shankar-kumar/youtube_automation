@@ -15,6 +15,7 @@ FORCE_SSL = "https://www.googleapis.com/auth/youtube.force-ssl"
 ANALYTICS = "https://www.googleapis.com/auth/yt-analytics.readonly"  # non-monetary reports
 SCOPES = [READONLY]
 CAPTION_SCOPES = [READONLY, FORCE_SSL]
+EXIT_AUTH = 2  # exit code meaning "login expired": Airflow shows a re-authorise message
 REAUTH_MSG = "YouTube login expired or revoked. Run: yt auth youtube"
 ANALYTICS_MSG = "Token lacks the analytics scope. Run: yt auth youtube --analytics"
 CAPTIONS_MSG = "Token lacks the captions scope. Run: yt auth youtube --captions"
@@ -29,6 +30,17 @@ def _save(creds: Credentials, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(creds.to_json())
     path.chmod(0o600)  # token is a secret: owner-only
+
+
+def save_refreshed(creds: Credentials, path: Path) -> None:
+    """After a refresh, update only the access token and expiry in the saved file.
+    Rewriting the whole file would replace the granted scopes with the subset this job
+    asked for (a readonly job would silently drop the analytics scope)."""
+    data = json.loads(path.read_text())
+    data["token"] = creds.token
+    data["expiry"] = creds.expiry.isoformat() + "Z" if creds.expiry else None
+    path.write_text(json.dumps(data))
+    path.chmod(0o600)
 
 
 def _granted_scopes(path: Path) -> set[str]:
@@ -84,5 +96,5 @@ def get_credentials(s: Settings, captions: bool = False, analytics: bool = False
             creds.refresh(Request())
         except RefreshError as exc:
             raise AuthError(REAUTH_MSG) from exc
-        _save(creds, path)
+        save_refreshed(creds, path)
     return creds

@@ -152,7 +152,7 @@ def run_ingest_captions(s: Settings, limit: int | None = None, privacy: str | No
         stop_reason, error = str(exc), str(exc)
     errors = [r for r in rows if r["status"] == "error"]
     remaining = len(todo) - len(rows) + len(errors)
-    results = checks.script_checks(client, s, require_full=remaining == 0 and privacy is None)
+    results = checks.script_checks(client, s)
     checks.save_results(client, s, run_id, results)
     for name, table, passed, details in results:
         typer.echo(f"[{'PASS' if passed else 'FAIL'}] {table}.{name}: {details}")

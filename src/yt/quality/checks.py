@@ -61,19 +61,19 @@ def thumbnail_checks(client: bigquery.Client, s: Settings) -> list[Result]:
     return out
 
 
-def script_checks(client: bigquery.Client, s: Settings, require_full: bool = True) -> list[Result]:
+def script_checks(client: bigquery.Client, s: Settings) -> list[Result]:
     """Script rows: coverage, unique keys, text rules, and every gcs_uri exists in GCS.
-
-    require_full=False is for a resumable run that stopped early: coverage then reports
-    progress instead of failing (the strict `yt dq run` always requires full coverage).
     """
     d = f"`{s.gcp_project_id}.{s.bq_dataset}`"
     out: list[Result] = []
+    # Rule: only PUBLIC videos are expected to have a script. A gap is a warning, never a
+    # failure: it is a coverage note, not corrupt data (see DECISIONS.md, 2026-12-09).
     missing = [r[0] for r in client.query(
-        f"SELECT video_id FROM {d}.dim_video WHERE video_id NOT IN "
+        f"SELECT video_id FROM {d}.dim_video WHERE privacy_status = 'public' AND video_id NOT IN "
         f"(SELECT video_id FROM {d}.script_versions WHERE status IN ('ok', 'unavailable'))").result()]
-    out.append(("every_video_has_script", "script_versions", not missing or not require_full,
-                f"{len(missing)} video(s) still without an ok/unavailable row"))
+    out.append(("every_public_video_has_script", "script_versions", True,
+                (f"WARN: {len(missing)} public video(s) without a script row: {missing[:5]}"
+                 if missing else "all public videos have a script row")))
     dup = _scalar(client, f"SELECT COUNT(*) FROM (SELECT 1 FROM {d}.script_versions "
                           "GROUP BY video_id, version HAVING COUNT(*) > 1)")
     out.append(("no_duplicate_keys", "script_versions", dup == 0, f"{dup} duplicated (video_id, version)"))

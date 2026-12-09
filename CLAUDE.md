@@ -111,7 +111,7 @@ Every table carries `ingested_at` and `source_run_id`. Confirm exact field names
 | `ingestion_runs` | one row per job run | run_id, job, mode, started_at, finished_at, status, rows_read, rows_written, api_calls, error |
 | `dq_results` | one row per check | run_id, check_name, table_name, passed, details |
 
-Snapshot offset labels: `+1h`, `+6h`, `+24h`, `+48h`, `+7d`, `+15d`, `+30d`, plus `backfill` and `adhoc`.
+Snapshot offset labels: `daily` (used from M6), `adhoc`, `backfill`. The earlier plan of `+1h` … `+30d` labels was dropped (see `docs/DECISIONS.md`, 2026-12-09); elapsed time is derived from `captured_at` and `published_at`.
 
 ## 8. API behaviour to respect
 
@@ -159,7 +159,7 @@ yt export parquet               # export refined tables to GCS as Parquet (backu
 
 **M5. Analytics backfill.** Daily metrics, traffic sources, audience and retention into raw and refined, with NULLs where unavailable. *Done when:* three videos spot-checked against YouTube Studio and the results noted in `docs/DATA_MODEL.md`.
 
-**M6. Snapshots and scheduling.** Due-snapshot logic for the offsets in section 7, `yt snapshot run`, a Dockerfile, a Cloud Run job and Cloud Scheduler plan (printed first, applied after approval), and a reminder to set a budget alert. *Done when:* a test video produces snapshots at the right offsets in dev.
+**M6. Snapshots and local scheduling (Airflow).** `yt snapshot run`: one `daily` snapshot per public video published in the last 30 days, per Asia/Kolkata calendar day, Data API counts only. `yt ingest analytics --incremental --days N`. Two Airflow DAGs (`yt_daily_ingest`, `yt_snapshots_daily`) running locally in a separate `.venv-airflow`; `docs/RUNBOOK.md` for operation. **No cloud changes in M6** (no Cloud Run, Scheduler, Secret Manager, IAM, Dockerfile): the owner wants zero new cost. *Done when:* both DAGs appear in Airflow, `airflow dags test` passes for each against dev, snapshot unit tests pass, and the snapshot logic is shown with `--dry-run --as-of`.
 
 **M7. Backup and restore.** `yt export parquet`, GCS object versioning (after approval), a documented restore procedure in `docs/RUNBOOK.md`. *Done when:* a test restore from Parquet into a scratch dataset works.
 

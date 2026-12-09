@@ -7,6 +7,7 @@ from yt.gcp import bigquery as bq
 from yt.gcp.cli import gcp_app
 from yt.ingest.analytics import run_ingest_analytics
 from yt.ingest.captions import run_ingest_captions
+from yt.ingest.snapshots import parse_as_of, run_snapshot
 from yt.ingest.thumbnails import run_ingest_thumbnails
 from yt.ingest.videos import run_ingest_videos
 from yt.logging_setup import setup_logging
@@ -82,12 +83,48 @@ def ingest_captions(limit: int = typer.Option(None, "--limit", help="Process at 
 @ingest_app.command("analytics")
 def ingest_analytics(
     backfill: bool = typer.Option(False, "--backfill", help="Analytics history for public videos."),
+    incremental: bool = typer.Option(False, "--incremental", help="Re-fetch only the last --days days."),
+    days: int = typer.Option(10, "--days", min=1, help="Days to re-fetch with --incremental."),
     limit: int = typer.Option(None, "--limit", help="Only the first N videos (test run)."),
 ) -> None:
     """Analytics API -> raw -> staging -> fact tables (public videos + channel audience)."""
-    if not backfill:
-        raise typer.BadParameter("pass --backfill")
-    raise typer.Exit(code=run_ingest_analytics(get_settings(), limit))
+    if backfill == incremental:
+        raise typer.BadParameter("pass exactly one of --backfill or --incremental")
+    raise typer.Exit(code=run_ingest_analytics(get_settings(), limit,
+                                               days if incremental else None))
+
+
+snapshot_app = typer.Typer(help="Daily stats snapshots.", no_args_is_help=True)
+app.add_typer(snapshot_app, name="snapshot")
+
+
+@snapshot_app.command("run")
+def snapshot_run_cmd(
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show the plan; no API calls, no writes."),
+    as_of: str = typer.Option(None, "--as-of", help="Pretend it is this time (needs --dry-run)."),
+) -> None:
+    """One 'daily' snapshot for every public video published in the last 30 days."""
+    try:
+        when = parse_as_of(as_of) if as_of else None
+    except ValueError:
+        raise typer.BadParameter("use an ISO timestamp, e.g. 2025-03-04T10:30:00+05:30")
+    raise typer.Exit(code=run_snapshot(get_settings(), dry_run, when))
+
+
+@app.command("record-failure")
+def record_failure(job: str = typer.Argument(..., help="Name of the failed job, e.g. yt_daily_ingest."),
+                   message: str = typer.Option("", "--message", help="Short error text."),
+                   auth_expired: bool = typer.Option(False, "--auth-expired",
+                                                     help="The failure was an expired login.")) -> None:
+    """Write a failed row to ingestion_runs (used by Airflow's failure callback)."""
+    s = get_settings()
+    if auth_expired:
+        message = auth.REAUTH_MSG
+        typer.echo(f"LOGIN EXPIRED for {job}. Fix: run `yt auth youtube` "
+                   "(add --manual if no browser opens), then re-run the DAG.")
+    else:
+        typer.echo(f"{job} failed: {message[:300]}. See the Airflow task log for details.")
+    bq.log_run(bq.get_client(s), s, job, "airflow", "failed", error=message[:500] or "failed")
 
 
 dq_app = typer.Typer(help="Data quality.", no_args_is_help=True)
@@ -103,7 +140,8 @@ def dq_run() -> None:
     run_id = checks.new_run_id()
     checks.save_results(client, s, run_id, results)
     for name, table, passed, details in results:
-        typer.echo(f"[{'PASS' if passed else 'FAIL'}] {table}.{name}: {details}")
+        mark = "WARN" if passed and details.startswith("WARN") else ("PASS" if passed else "FAIL")
+        typer.echo(f"[{mark}] {table}.{name}: {details}")
     if not all(r[2] for r in results):
         raise typer.Exit(code=1)
 
